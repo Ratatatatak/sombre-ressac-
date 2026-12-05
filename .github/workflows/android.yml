@@ -1,10 +1,10 @@
 name: Application Android (APK)
 
-# Fabrique le fichier APK à chaque modification du site,
-# et le publie dans la release « android » du dépôt.
+# Fabrique le fichier APK à chaque modification du site.
+# Sur main, il est publié dans la release « android » du dépôt.
 on:
   push:
-    branches: [main]
+    paths-ignore: ['README.md']
   workflow_dispatch:
 
 permissions:
@@ -64,7 +64,15 @@ jobs:
             --out /tmp/sombres-ressacs.apk /tmp/aligne.apk
           "$BT/apksigner" verify /tmp/sombres-ressacs.apk
 
+      - name: Garder l'APK de test (branches)
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sombres-ressacs-apk
+          path: /tmp/sombres-ressacs.apk
+
       - name: Publier l'APK
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
