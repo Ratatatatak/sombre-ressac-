@@ -1,0 +1,74 @@
+name: Application Android (APK)
+
+# Fabrique le fichier APK à chaque modification du site,
+# et le publie dans la release « android » du dépôt.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Préparer le projet Android (Capacitor)
+        run: |
+          set -e
+          mkdir -p /tmp/app/www && cd /tmp/app
+          cp "$GITHUB_WORKSPACE"/index.html "$GITHUB_WORKSPACE"/manifest.webmanifest "$GITHUB_WORKSPACE"/*.webp www/
+          cp -r "$GITHUB_WORKSPACE"/icones "$GITHUB_WORKSPACE"/illus www/
+          mkdir -p www/tome2-puzzle-91 && cp "$GITHUB_WORKSPACE"/tome2-puzzle-91/*.webp www/tome2-puzzle-91/
+          npm init -y > /dev/null
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "Sombres Ressacs" fr.ratatatatak.sombresressacs --web-dir www
+          npx cap add android
+          mkdir -p assets && cp "$GITHUB_WORKSPACE"/android-build/icon-*.png assets/
+          npx --yes @capacitor/assets@3 generate --android \
+            --iconBackgroundColor '#0b1318' --iconBackgroundColorDark '#0b1318' \
+            --splashBackgroundColor '#0b1318' --splashBackgroundColorDark '#0b1318' \
+            || echo "::warning::Icônes non générées, icône par défaut utilisée"
+          npx cap sync android
+          # numéro de version qui augmente à chaque build, pour pouvoir mettre à jour l'app
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+
+      - name: Compiler et signer l'APK
+        run: |
+          set -e
+          cd /tmp/app/android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk /tmp/aligne.apk
+          "$BT/apksigner" sign --ks "$GITHUB_WORKSPACE/android-build/sombres-ressacs.keystore" \
+            --ks-pass pass:android --key-pass pass:android --ks-key-alias sombres-ressacs \
+            --out /tmp/sombres-ressacs.apk /tmp/aligne.apk
+          "$BT/apksigner" verify /tmp/sombres-ressacs.apk
+
+      - name: Publier l'APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete android --yes --cleanup-tag || true
+          gh release create android /tmp/sombres-ressacs.apk \
+            --title "Sombres Ressacs pour Android (version 1.${{ github.run_number }})" \
+            --notes "Téléchargez **sombres-ressacs.apk** sur votre téléphone Android et ouvrez-le pour installer l'application."

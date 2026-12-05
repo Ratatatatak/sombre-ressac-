@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sombres Ressacs</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b1318">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sombres Ressacs">
+<link rel="icon" type="image/png" sizes="192x192" href="icones/icon-192.png">
+<link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Barlow+Semi+Condensed:wght@400;500;600&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
@@ -473,6 +481,7 @@ figure.illus figcaption{font-size:.85em;opacity:.75;margin-top:6px}
 
 <!-- ======================= COMPTE ======================= -->
 <div class="barre-compte c" id="barre-compte">
+  <button class="mini" id="btn-installer" style="display:none" aria-label="Installer l’application sur cet appareil">📲 Installer l’app</button>
   <button class="mini" id="btn-theme" aria-label="Changer l’apparence claire ou sombre">🌙 Sombre</button>
   <button class="mini" id="btn-ouvrir-connexion">Se connecter</button>
   <span id="compte-connecte" style="display:none">
@@ -2761,6 +2770,34 @@ actualiserAccueilHistorique();
 initAuth();
 appliquerThemeInitial();
 $('btn-theme').addEventListener('click', basculerTheme);
+
+/* ---------- application installable (PWA) ---------- */
+(function(){
+  const btn = $('btn-installer'); if(!btn) return;
+  const estApp = window.matchMedia('(display-mode: standalone)').matches
+    || window.navigator.standalone === true || !!window.Capacitor;
+  if('serviceWorker' in navigator && !window.Capacitor && window.isSecureContext){
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  }
+  if(estApp) return;
+  let invite = null;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  window.addEventListener('beforeinstallprompt', e=>{
+    e.preventDefault(); invite = e; btn.style.display = '';
+  });
+  window.addEventListener('appinstalled', ()=>{ invite = null; btn.style.display = 'none'; });
+  if(ios) btn.style.display = '';
+  btn.addEventListener('click', async ()=>{
+    if(invite){
+      invite.prompt();
+      try{ await invite.userChoice; }catch(_){}
+      invite = null; btn.style.display = 'none';
+    } else if(ios){
+      alert('Pour installer Sombres Ressacs sur iPhone ou iPad :\n\n1. Ouvrez ce site dans Safari\n2. Touchez le bouton Partager (carré avec une flèche)\n3. Choisissez « Sur l’écran d’accueil »');
+    }
+  });
+})();
 
 /* repliage/depliage de la feuille d'aventure : suit le passage desktop <-> mobile */
 MQ_LARGE.addEventListener('change', ()=>{ if($('jeu').classList.contains('on')) rendreFeuille(); });
